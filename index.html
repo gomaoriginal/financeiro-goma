@@ -618,7 +618,7 @@ $('#form').onsubmit=async e=>{
 
 render();
 /* ===== Conexão (app offline) ===== */
-let API='';try{const h=new URLSearchParams(location.hash.slice(1));if(h.get('k')){API='https://script.google.com/macros/s/'+h.get('k')+'/exec';localStorage.setItem('goma_api',API);history.replaceState(null,'',location.pathname)}else API=localStorage.getItem('goma_api')||''}catch(_){}
+let API='';try{const h=new URLSearchParams(location.hash.slice(1));if(h.get('k')){API='https://script.google.com/macros/s/'+h.get('k')+'/exec';localStorage.setItem('goma_api',API)}else API=localStorage.getItem('goma_api')||''}catch(_){}
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(_){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}};
 let PIN=LS.get('goma_pin','');let DATA=LS.get('goma_dados',null);let ATU=LS.get('goma_atu',null);let FILA=LS.get('goma_fila',[]);
 const LST={};
