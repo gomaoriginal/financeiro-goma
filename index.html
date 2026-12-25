@@ -659,7 +659,7 @@ else pedirSenha();
 setInterval(()=>{if(PIN&&document.visibilityState==='visible'&&$('#panel').hidden)sincronizar()},45000);
 let saiuEm=0;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){saiuEm=Date.now()}else{if(saiuEm&&Date.now()-saiuEm>60000&&$('#senhaBox').hidden)travar();else sincronizar()}});
 window.addEventListener('online',sincronizar);window.addEventListener('offline',faixa);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 </script>
 
 
