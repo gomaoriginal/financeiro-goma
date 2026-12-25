@@ -135,6 +135,7 @@ input,select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-r
 .crow .vv{font-family:var(--f-num);white-space:nowrap}
 .crow.late .dd{background:var(--bad-soft);color:var(--bad);border-color:transparent}
 .crow.soon .dd{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+#senhaBox{background:var(--bg)}
 @media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}}
 </style>
 
@@ -633,7 +634,7 @@ function faixa(){let el=$('#netbar');if(!el){document.querySelector('.wrap').ins
 let ultimoErro=false,enviando=false;
 async function api(body){const r=await fetch(body?API:API+'?a=ler&p='+encodeURIComponent(PIN)+'&t='+Date.now(),body?{method:'POST',body:JSON.stringify(body),headers:{'Content-Type':'text/plain;charset=utf-8'}}:{});const j=await r.json();if(!j.ok){const e=new Error(j.e||'erro');e.senha=/senha|bloqueado/.test(j.e||'');throw e}return j.d}
 function recebe(d){DATA=d;ATU=Date.now();LS.set('goma_dados',DATA);LS.set('goma_atu',ATU);ultimoErro=false}
-async function sincronizar(){if(!PIN||enviando)return;enviando=true;
+async function sincronizar(){if(!PIN||enviando||TRAVADO||!$('#senhaBox').hidden)return;enviando=true;
   try{if(FILA.length){const lote=FILA.slice();const d=await api({p:PIN,ops:lote});FILA=FILA.slice(lote.length);LS.set('goma_fila',FILA);recebe(d)}else recebe(await api())}
   catch(e){if(e.senha){pedirSenha(e.message==='bloqueado'?'Muitas tentativas erradas. Espere 10 minutos.':'')}else ultimoErro=true}
   finally{enviando=false;emitir()}}
@@ -643,16 +644,20 @@ db={collection:c=>({onSnapshot(cb){(LST[c]=LST[c]||[]).push(cb)},add:async v=>{c
   doc:p=>{const [c,id]=p.split('/');return{update:v=>op({t:'upd',c,id,v}),set:v=>op({t:'set',c,id,v}),delete:()=>op({t:'del',c,id})}}};
 function pedirSenha(msg){$('#senhaBox').hidden=false;$('#senhaErr').hidden=!msg;if(msg)$('#senhaErr').textContent=msg;setTimeout(()=>$('#senhaIn').focus(),50)}
 document.body.insertAdjacentHTML('beforeend',`<div class="panel" id="senhaBox" hidden><form class="sheet" id="senhaF"><h2>Financeiro da Goma</h2><div class="f"><label for="senhaIn">Senha de acesso</label><input id="senhaIn" type="password" autocomplete="current-password" autocapitalize="off"></div><p class="err" id="senhaErr" hidden>Senha incorreta.</p><div class="row"><button class="primary" type="submit">Entrar</button></div></form></div>`);
-$('#senhaF').onsubmit=async e=>{e.preventDefault();const tent=$('#senhaIn').value.trim();const old=PIN;PIN=tent;
-  try{recebe(await api());LS.set('goma_pin',PIN);$('#senhaBox').hidden=true;emitir();sincronizar()}catch(x){PIN=old;$('#senhaErr').hidden=false;$('#senhaErr').textContent=x.senha?(x.message==='bloqueado'?'Muitas tentativas erradas. Espere 10 minutos.':'Senha incorreta.'):'Sem internet. Para o primeiro acesso é preciso estar conectado.'}};
+let SALVO=PIN,TRAVADO=false;
+function travar(){TRAVADO=true;$('#senhaIn').value='';pedirSenha()}
+$('#senhaF').onsubmit=async e=>{e.preventDefault();const tent=$('#senhaIn').value.trim();
+  if(SALVO&&tent===SALVO){PIN=tent;TRAVADO=false;$('#senhaBox').hidden=true;$('#senhaErr').hidden=true;emitir();sincronizar();return}
+  const old=PIN;PIN=tent;
+  try{recebe(await api());LS.set('goma_pin',PIN);SALVO=PIN;TRAVADO=false;$('#senhaBox').hidden=true;emitir();sincronizar()}catch(x){PIN=old;$('#senhaErr').hidden=false;$('#senhaErr').textContent=x.senha?(x.message==='bloqueado'?'Muitas tentativas erradas. Espere 10 minutos.':'Senha incorreta.'):(SALVO?'Senha incorreta.':'Sem internet. Para o primeiro acesso é preciso estar conectado.')}};
 ['vendas','lojas','caixa','fixas','funcionarios','pagar'].forEach(c=>db.collection(c).onSnapshot(s=>{const d=s.docs.map(x=>({id:x.id,...x.data()}));
   if(c==='vendas')V=d;if(c==='lojas')L=d;if(c==='caixa')C=d;if(c==='fixas')F=d;if(c==='funcionarios')FU=d;if(c==='pagar')P=d;loaded++;render()}));
 alertErr=function(){};
 if(DATA)emitir();
 if(!API){$('#status').hidden=false;$('#status').textContent='Este celular ainda não foi configurado. Abra o link de configuração que a Vitória enviou.'}
-else if(PIN)sincronizar();else pedirSenha();
+else pedirSenha();
 setInterval(()=>{if(PIN&&document.visibilityState==='visible'&&$('#panel').hidden)sincronizar()},45000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sincronizar()});
+let saiuEm=0;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){saiuEm=Date.now()}else{if(saiuEm&&Date.now()-saiuEm>60000&&$('#senhaBox').hidden)travar();else sincronizar()}});
 window.addEventListener('online',sincronizar);window.addEventListener('offline',faixa);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
