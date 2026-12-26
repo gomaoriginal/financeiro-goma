@@ -455,11 +455,12 @@ function pgMedias(hj){const de=maisD(hj,-28),ok=d=>d&&d>de&&d<=hj;const re=/f[é
   return{seg,bol:r2(V.filter(v=>ok(v.emissao)).reduce((a,v)=>a+v.valor,0)/4*PG_PRUD),vista:r2(C.filter(c=>c.categoria==='Venda à vista'&&ok(c.data)).reduce((a,c)=>a+c.valor,0)/4*PG_PRUD),
     dia:r2(C.filter(c=>ddia(c)&&ok(c.data)).reduce((a,c)=>a+c.valor,0)/4),diaJa:r2(C.filter(c=>ddia(c)&&c.data>=seg&&c.data<=hj).reduce((a,c)=>a+c.valor,0)),
     fec:fecSem(est),fecJa:r2(fec.filter(c=>c.data>=seg&&c.data<=hj).reduce((a,c)=>a+c.valor,0))}}
+const pgFlex=x=>x.grupo==='fecula-atrasada'; // dívida que só se paga se sobrar
 function pgSaldo(){const sv=cur;cur=today().slice(0,7);try{const o=porForma(),c=r2((o.conta.ini||0)+o.conta.e-o.conta.s),d=r2((o.dinheiro.ini||0)+o.dinheiro.e-o.dinheiro.s);return{c,d,t:r2(c+d)}}finally{cur=sv}}
 function pgEventos(){const hj=today(),fim=maisD(hj,PG_DIAS),M=pgMedias(hj),E=[];let atras=0;
   const ad=(d,v,n)=>{if(v&&d<=fim)E.push({d:d<hj?hj:d,v:r2(v),n})};
   V.forEach(v=>{if(v.pago||!v.venc||ym(v.emissao)<'2026-10')return;const cai=diaUtil(maisD(v.venc,1));if(cai<hj)atras+=v.valor;else ad(cai,v.valor,'Boletos já emitidos')});
-  P.forEach(x=>{if(!x.pago)ad(x.venc,-x.valor,x.descricao)});
+  P.forEach(x=>{if(!x.pago&&!pgFlex(x))ad(x.venc,-x.valor,x.descricao)});
   for(let s=M.seg,i=0;s<=fim;s=maisD(s,7),i++){const sex=maisD(s,4),sab=maisD(s,5),at=i===0;
     const ut=[0,1,2,3,4].reduce((a,n)=>a-(feriado(maisD(s,n))?0.1:0),1); // semana com feriado vende menos
     if(!at){ad(diaUtil(maisD(s,22)),M.bol*ut,'Boletos de vendas novas');ad(sab,M.vista*ut,'Vendas à vista')}
@@ -508,7 +509,7 @@ function renderPosso(){const L0=$('#list');
     L0.innerHTML=`<div class="plan"><div class="hero" id="pgForm" style="gap:12px"><div class="grid2">${fld('pg_v','Quanto quer gastar? (R$)','text',PQ.v,'inputmode="decimal" placeholder="0,00" autocomplete="off"')}${fld('pg_d','Em que dia?','date',PQ.d,`min="${today()}"`)}</div>${fld('pg_n','Com o quê? (opcional)','text',PQ.n,'placeholder="ex.: pneu" autocomplete="off"')}<div id="pgRes" aria-live="polite" style="display:flex;flex-direction:column;gap:10px"></div></div><div id="pgNums" class="plan"></div></div>`;
     $('#pg_v').oninput=e=>{PQ.v=e.target.value;pgAtualiza()};$('#pg_d').onchange=e=>{PQ.d=e.target.value;pgAtualiza()};$('#pg_n').oninput=e=>{PQ.n=e.target.value}}
   if(loaded<6){$('#pgRes').innerHTML='<p class="note" style="margin:0">Carregando…</p>';return}
-  const X=PGX=pgProjeta(),pior=X.pior(X.hj,X.lim),mn=pior.b,livre=Math.max(0,r2(mn-PG_RES)),res=Math.max(0,Math.min(PG_RES,mn)),dono=r2(X.S.t-livre-res);
+  const X=PGX=pgProjeta(),fx=P.filter(x=>pgFlex(x)&&!x.pago).sort((a,b)=>a.venc.localeCompare(b.venc)),pior=X.pior(X.hj,X.lim),mn=pior.b,livre=Math.max(0,r2(mn-PG_RES)),res=Math.max(0,Math.min(PG_RES,mn)),dono=r2(X.S.t-livre-res);
   const SM=[];for(let i=0,ini=X.S.t;i<X.D.length&&(SM.length<6||SM[SM.length-1].z<(X.longe&&X.longe.b<0?X.longe.d:X.lim));){const w=[];do{w.push(X.D[i++])}while(i<X.D.length&&diaS(X.D[i].d)!==6);const ev=w.flatMap(x=>x.ev);SM.push({a:w[0].d,z:w[w.length-1].d,e:ev.filter(x=>x.v>0).reduce((a,x)=>a+x.v,0),s:-ev.filter(x=>x.v<0).reduce((a,x)=>a+x.v,0),f:w[w.length-1].b,m:Math.min(...w.map(x=>x.b))})}
   const pm=Math.min(...SM.map(s=>s.m)),n0=n=>Math.round(n).toLocaleString('pt-BR');
   const lim=(ja,t)=>ja>=t?`passou ${brl(ja-t)}`:`ainda ${brl(t-ja)}`;
@@ -518,6 +519,8 @@ function renderPosso(){const L0=$('#list');
       <div><div class="pg-l"><span>Tem agora<small>${brl(X.S.c)} no banco · ${brl(X.S.d)} em dinheiro</small></span><span>${brl(X.S.t)}</span></div>
       <div class="pg-l"><span>Já tem dono<small>contas que vão vencer antes de entrar dinheiro suficiente</small></span><span>${brl(dono)}</span></div>
       <div class="pg-l"><span>Reserva para imprevisto<small>a meta é manter ${brl(PG_RES)}</small></span><span>${brl(res)}</span></div></div></div>
+    ${fx.length?(()=>{const f=fx[0],d=f.venc<X.hj?X.hj:f.venc,w=d<=X.fim?X.pior(d,X.janela(d)):null,cabe=w?Math.max(0,Math.min(f.valor,r2(w.b-PG_RES))):0;const [c,t]=cabe>=f.valor?['sim','Pela previsão de hoje, cabe pagar.']:cabe>=100?['ate',`Pela previsão de hoje, cabem só ${brl(Math.floor(cabe/50)*50)}.`]:['nao','Por enquanto não cabe. As outras contas vêm antes.'];
+      return`<div class="hero"><span class="lbl">Fécula atrasada · só se sobrar</span><div class="pg-l"><span>Próxima parcela<small>${fmtD(f.venc)}</small></span><span>${brl(f.valor)}</span></div><div class="pg-res pg-${c}"><p><b>${t}</b></p></div><small>Ainda falta pagar ${brl(fx.reduce((a,x)=>a+x.valor,0))} dessa dívida. Ela não entra nas contas acima nem na tabela abaixo.</small></div>`})():''}
     <div class="hero"><span class="lbl">Limites desta semana</span>
       <div class="pg-l"><span>Fécula<small>limite de ${brl(X.M.fec)} por semana</small></span><span>${lim(X.M.fecJa,X.M.fec)}</span></div>
       <div class="pg-l"><span>Dia a dia<small>gasolina, compras, almoço · até ${brl(X.M.dia)}</small></span><span>${lim(X.M.diaJa,X.M.dia)}</span></div></div>
