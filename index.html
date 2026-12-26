@@ -438,7 +438,7 @@ function render(){
 
 
 /* ===== Posso gastar? — projeta o caixa dia a dia e responde se um gasto novo cabe ===== */
-const PG_RES=1000,PG_DIAS=90,PG_JAN=45,PG_RET=2000,PG_PRUD=1; // reserva de segurança, dias projetados, dias que decidem a resposta, retirada mensal do Assis, fração da média de vendas usada (a segurança já vem da reserva)
+const PG_RES=1000,PG_DIAS=90,PG_JAN=45,PG_PEQ=100,PG_RET=2000,PG_PRUD=1; // reserva de segurança, dias projetados, dias que decidem a resposta, gasto pequeno (já previsto no dia a dia), retirada mensal do Assis, fração da média de vendas usada (a segurança já vem da reserva)
 let PQ={v:'',d:'',n:'',ad:new Set()},PRE=null;
 const isoD=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
 const maisD=(s,n)=>{const x=new Date(s+'T12:00');x.setDate(x.getDate()+n);return isoD(x)};
@@ -488,10 +488,14 @@ function pgProjeta(){const X=pgEventos(),S=pgSaldo(),D=[];let b=S.t;for(let d=X.
   return{...X,S,D,lim,pior,janela,longe}}
 function pgResposta(X,v,d){const p=X.pior(d,X.janela(d)),menor=r2(p.b-v);
   const quando=lim=>{const x=X.D.find(x=>x.d>d&&maisD(x.d,30)<=X.fim&&X.pior(x.d,X.janela(x.d)).b-v>=lim);return x?x.d:null};
+  if(v<=PG_PEQ){const at=d<=maisD(X.M.seg,6),resta=r2(X.M.dia-(at?X.M.diaJa:0));
+    if(v<=resta)return{c:'sim',t:'Pode gastar',p:`É gasto pequeno e já está previsto no dia a dia. ${at?'Nesta semana ainda há':'Nessa semana há'} ${brl(resta)} para gasolina, compras e almoço. Só não esqueça de lançar.`};
+    return{c:'ate',t:'Pode, com cuidado',p:`É gasto pequeno e não deixa conta sem pagar. Mas o dia a dia desta semana já passou ${brl(X.M.diaJa-X.M.dia)} do limite de ${brl(X.M.dia)}. Só não esqueça de lançar.`}}
+  const dica=v<=X.M.dia?' Se for gasolina, compras ou almoço, já está contado no limite da semana.':'';
   const depois=menor>=0&&X.longe&&X.longe.b-v<0?` Mais para frente, em ${dm(X.longe.d)}, a previsão fica negativa: dá para ajustar até lá.`:'';
   if(menor>=PG_RES)return{c:'sim',t:'Pode gastar',p:`As contas continuam pagas. No dia mais apertado (${dm(p.d)}) ainda sobram ${brl(menor)}.${depois}`};
   if(menor>=0){const q=quando(PG_RES);return{c:'ate',t:'Dá, mas fica apertado',p:`Nenhuma conta deixa de ser paga, mas em ${dm(p.d)} sobram só ${brl(menor)}. Só faça se for urgente.${q?` A partir de ${dm(q)} fica mais tranquilo.`:''}${depois}`}}
-  if(p.b<0)return{c:'nao',t:'Ainda não cabe',p:`Mesmo sem esse gasto, já faltam ${brl(-p.b)} em ${dm(p.d)}. Com ele, faltariam ${brl(-menor)}. Veja abaixo, em "E se eu adiar?", o que faz caber.`};
+  if(p.b<0){const q=quando(PG_RES);return{c:'nao',t:q?`Espere até ${dm(q)}`:'Ainda não cabe',p:`Até ${dm(p.d)} o dinheiro já está todo comprometido e ainda faltam ${brl(-p.b)}.${q?` A partir de ${dm(q)} cabe.`:''} Para gastar antes, veja em "E se eu adiar?" qual conta pode esperar.${dica}`}}
   const f=X.D.find(x=>x.d>=d&&x.b-v<0),z=X.D.filter(x=>x.d<=f.d).flatMap(x=>x.d>=maisD(f.d,-3)?x.ev:[]).filter(e=>e.v<0).sort((a,b)=>a.v-b.v)[0];
   const falta=`Se gastar em ${dm(d)}, em ${dm(f.d)} vai faltar dinheiro${z?` para: ${z.n}`:''}. No pior dia (${dm(p.d)}) faltam ${brl(-menor)}.`;
   const q=quando(PG_RES)||quando(0);
@@ -503,7 +507,7 @@ function pgAtualiza(){if(!PGX)return;const el=$('#pgRes'),v=parseVal(PQ.v),d=PQ.
   if(!(v>0)){el.innerHTML='<p class="err" style="margin:0">Digite um valor, por exemplo 350,00.</p>';return}
   if(d>PGX.fim){el.innerHTML=`<p class="err" style="margin:0">A previsão vai até ${fmtD(PGX.fim)}. Escolha um dia antes disso.</p>`;return}
   const r=pgResposta(PGX,v,d);
-  el.innerHTML=`<div class="pg-res pg-${r.c}"><b class="v">${r.t}</b><p>${esc(r.p)}</p></div>${canWrite?'<button type="button" id="pgAdd" style="align-self:flex-start">Colocar nas contas a pagar</button>':''}`;
+  el.innerHTML=`<div class="pg-res pg-${r.c}"><b class="v">${r.t}</b><p>${esc(r.p)}</p></div>${canWrite&&v>PG_PEQ?'<button type="button" id="pgAdd" style="align-self:flex-start">Colocar nas contas a pagar</button>':''}`;
   const b=$('#pgAdd');if(b)b.onclick=()=>{PRE={n:PQ.n,v:PQ.v,d};openForm('pagar')}}
 function renderPosso(){const L0=$('#list');
   if(!$('#pgForm')){if(!PQ.d)PQ.d=today();
