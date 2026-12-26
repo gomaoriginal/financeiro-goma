@@ -136,6 +136,21 @@ input,select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-r
 .crow.late .dd{background:var(--bad-soft);color:var(--bad);border-color:transparent}
 .crow.soon .dd{background:var(--warn-soft);color:var(--warn);border-color:transparent}
 #senhaBox{background:var(--bg)}
+.wrap.so-posso .summary,.wrap.so-posso #formas,.wrap.so-posso #alert,.wrap.so-posso #prevBox,.wrap.so-posso .month,.wrap.so-posso #histNote,.wrap.so-posso #subtot,.wrap.so-posso #filters{display:none!important}
+.pg-res{border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.pg-res b.v{font-family:var(--f-display);font-size:24px;line-height:1.2}
+.pg-res p{margin:0}
+.pg-sim{background:var(--ok-soft);color:var(--ok)}.pg-ate{background:var(--warn-soft);color:var(--warn)}.pg-nao{background:var(--bad-soft);color:var(--bad)}
+.pg-res p{color:var(--fg)}
+.pg-l{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);align-items:baseline}
+.pg-l:first-of-type{border-top:0}
+.pg-l>span:last-child{font-family:var(--f-num);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pg-l small{display:block}
+.pg-sem{width:100%;border-collapse:collapse;font-size:13.5px}
+.pg-sem th{text-align:right;font-size:11px;color:var(--muted);font-weight:600;padding:6px 4px;border-bottom:1px solid var(--line)}
+.pg-sem td{text-align:right;font-family:var(--f-num);font-variant-numeric:tabular-nums;padding:8px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
+.pg-sem th:first-child,.pg-sem td:first-child{text-align:left;font-family:var(--f-body)}
+.pg-sem tr.pior td{background:var(--warn-soft);font-weight:600}
 @media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}}
 </style>
 
@@ -164,7 +179,8 @@ input,select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-r
   <details class="prev" id="prevBox"><summary><span>Previsto para sair no mês</span><b id="prevTot"></b></summary><div class="prev-in" id="prevBody"></div></details>
 
   <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="plano" aria-selected="true">Planejamento do mês</button>
+    <button role="tab" data-tab="posso" aria-selected="true">Posso gastar?</button>
+    <button role="tab" data-tab="plano" aria-selected="false">Planejamento do mês</button>
     <button role="tab" data-tab="vendas" aria-selected="false">Notas e boletos</button>
     <button role="tab" data-tab="caixa" aria-selected="false">Entradas e saídas</button>
     <button role="tab" data-tab="fixas" aria-selected="false">Despesas fixas</button>
@@ -199,7 +215,7 @@ const ym=s=>(s||'').slice(0,7);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const parseVal=v=>{v=String(v).trim().replace(/[R$\s]/g,'');if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');return Number(v)};
 
-let cur=today().slice(0,7), tab='plano', filt='todos';
+let cur=today().slice(0,7), tab='posso', filt='todos';
 let V=[],C=[],F=[],L=[],FU=[],P=[],lojaF=''; let db=null, canWrite=true, loaded=0;
 const CAT_OUT=['Retirada pessoal (Assis)','Funcionários','Fornecedor / matéria-prima','Embalagens','Frete / combustível','Veículo / financiamento','Máquinas / equipamentos','Dívidas / acertos com pessoas','Tarifas bancárias','Transferências (Francisco)','Transferência entre conta e dinheiro','Aluguel','Energia / água','Impostos','Manutenção','Outros'];
 const CAT_IN=['Venda à vista','Venda (boleto pago)','Aporte','Empréstimo','Saldo inicial','Transferência entre conta e dinheiro','Outros'];
@@ -327,10 +343,11 @@ function render(){
 
   renderPrev();
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
-  $('#addBtn').textContent={plano:'+ Novo lançamento',vendas:'+ Nova nota',caixa:'+ Novo lançamento',fixas:'+ Nova despesa fixa',func:'+ Novo funcionário'}[tab];
+  $('#addBtn').textContent={posso:'+ Novo lançamento',plano:'+ Novo lançamento',vendas:'+ Nova nota',caixa:'+ Novo lançamento',fixas:'+ Nova despesa fixa',func:'+ Novo funcionário'}[tab];
   $('#addBtn').hidden=!canWrite;$('#addPg').hidden=!canWrite||tab!=='fixas';
-  const fl={plano:[],vendas:[['todos','Todos'],['aberto','Em aberto'],['vencido','Vencidos'],['pago','Pagos']],caixa:[['todos','Todos do mês'],['entrada','Entradas'],['saida','Saídas']],fixas:[['todos','Todas'],['pend','Pendentes no mês'],['paga','Pagas no mês']],func:[['todos','Todos']]}[tab];
+  const fl={posso:[],plano:[],vendas:[['todos','Todos'],['aberto','Em aberto'],['vencido','Vencidos'],['pago','Pagos']],caixa:[['todos','Todos do mês'],['entrada','Entradas'],['saida','Saídas']],fixas:[['todos','Todas'],['pend','Pendentes no mês'],['paga','Pagas no mês']],func:[['todos','Todos']]}[tab];
   if(!fl.some(f=>f[0]===filt))filt='todos';
+  if(tab==='posso')$('#addPg').hidden=true;
   $('#filters').innerHTML=fl.map(([k,l])=>`<button class="chip" aria-pressed="${k===filt}" data-f="${k}">${l}</button>`).join('');
   $('#filters').querySelectorAll('button').forEach(b=>b.onclick=()=>{filt=b.dataset.f;render()});
   const ls=$('#lojaSel');const lojasAll=lojasOrd();ls.hidden=tab!=='vendas'||!lojasAll.length;
@@ -338,6 +355,8 @@ function render(){
   ls.innerHTML='<option value="">Todas as lojas</option>'+lojasAll.map(l=>`<option value="${esc(l.cnpj)}" ${l.cnpj===lojaF?'selected':''}>${esc(l.rede+' · '+l.loja)}</option>`).join('');
   if(tab!=='vendas')$('#subtot').hidden=true;
   const list=$('#list');let html='';
+  modoPosso(tab==='posso');
+  if(tab==='posso'){renderPosso();$('#status').hidden=loaded>=6;return}
   if(tab==='plano'){html=renderPlano();}
   else if(tab==='vendas'){
     const filt2=r=>{if(filt!=='todos')r=r.filter(v=>vStatus(v)===filt);if(lojaF)r=r.filter(v=>v.cnpj===lojaF);return r};
@@ -412,6 +431,94 @@ function render(){
   $('#status').hidden=loaded>=6;
 }
 
+
+/* ===== Posso gastar? — projeta o caixa dia a dia e responde se um gasto novo cabe ===== */
+const PG_RES=1000,PG_DIAS=90,PG_JAN=45,PG_RET=2000,PG_PRUD=0.9; // reserva de segurança, dias projetados, dias que decidem a resposta, retirada mensal do Assis, prudência nas vendas novas
+let PQ={v:'',d:'',n:''},PRE=null;
+const isoD=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+const maisD=(s,n)=>{const x=new Date(s+'T12:00');x.setDate(x.getDate()+n);return isoD(x)};
+const diaS=s=>new Date(s+'T12:00').getDay();
+const dm=s=>s.slice(8)+'/'+s.slice(5,7);
+function feriado(s){const y=+s.slice(0,4),a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),di=(h+l-7*m+114)%31+1;
+  const p=`${y}-${String(mo).padStart(2,'0')}-${String(di).padStart(2,'0')}`;
+  return['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'].includes(s.slice(5))||[-48,-47,-2,60].some(n=>maisD(p,n)===s)}
+const diaUtil=s=>{while([0,6].includes(diaS(s))||feriado(s))s=maisD(s,1);return s};
+function pgMedias(hj){const de=maisD(hj,-28),ok=d=>d&&d>de&&d<=hj;const re=/f[ée]cula|assis\s*pessoal|diferen[cç]a|contador|parcela/i,rc=/d[íi]vidas|transfer|retirada/i;
+  const ddia=c=>c.tipo==='saida'&&c.valor<400&&!re.test(c.descricao||'')&&!rc.test(c.categoria||'');
+  const seg=maisD(hj,-((diaS(hj)+6)%7));const est=F.find(f=>f.estimativa&&/f[ée]cula/i.test(f.descricao||''));
+  const fec=C.filter(c=>c.tipo==='saida'&&/f[ée]cula/i.test(c.descricao||'')&&!/atrasad/i.test(c.descricao||''));
+  return{seg,bol:r2(V.filter(v=>ok(v.emissao)).reduce((a,v)=>a+v.valor,0)/4*PG_PRUD),vista:r2(C.filter(c=>c.categoria==='Venda à vista'&&ok(c.data)).reduce((a,c)=>a+c.valor,0)/4*PG_PRUD),
+    dia:r2(C.filter(c=>ddia(c)&&ok(c.data)).reduce((a,c)=>a+c.valor,0)/4),diaJa:r2(C.filter(c=>ddia(c)&&c.data>=seg&&c.data<=hj).reduce((a,c)=>a+c.valor,0)),
+    fec:r2(est?est.valor*12/52:fec.filter(c=>ok(c.data)).reduce((a,c)=>a+c.valor,0)/4),fecJa:r2(fec.filter(c=>c.data>=seg&&c.data<=hj).reduce((a,c)=>a+c.valor,0))}}
+function pgSaldo(){const sv=cur;cur=today().slice(0,7);try{const o=porForma(),c=r2((o.conta.ini||0)+o.conta.e-o.conta.s),d=r2((o.dinheiro.ini||0)+o.dinheiro.e-o.dinheiro.s);return{c,d,t:r2(c+d)}}finally{cur=sv}}
+function pgEventos(){const hj=today(),fim=maisD(hj,PG_DIAS),M=pgMedias(hj),E=[];let atras=0;
+  const ad=(d,v,n)=>{if(v&&d<=fim)E.push({d:d<hj?hj:d,v:r2(v),n})};
+  V.forEach(v=>{if(v.pago||!v.venc||ym(v.emissao)<'2026-10')return;const cai=diaUtil(maisD(v.venc,1));if(cai<hj)atras+=v.valor;else ad(cai,v.valor,'Boletos já emitidos')});
+  P.forEach(x=>{if(!x.pago)ad(x.venc,-x.valor,x.descricao)});
+  for(let s=M.seg,i=0;s<=fim;s=maisD(s,7),i++){const sex=maisD(s,4),sab=maisD(s,5),at=i===0;
+    const ut=[0,1,2,3,4].reduce((a,n)=>a-(feriado(maisD(s,n))?0.1:0),1); // semana com feriado vende menos
+    if(!at){ad(diaUtil(maisD(s,22)),M.bol*ut,'Boletos de vendas novas');ad(sab,M.vista*ut,'Vendas à vista')}
+    if(!at||!M.fecJa)ad(at?hj:maisD(s,2),-M.fec,'Fécula da semana');
+    const dd=at?Math.max(0,M.dia-M.diaJa):M.dia;ad(at?maisD(s,6):sex,-dd,'Gastos do dia a dia')}
+  const m0=hj.slice(0,7);let m=m0;const folha=FU.filter(f=>!isSem(f)).reduce((a,f)=>a+(f.salario||0),0);
+  for(let n=0;n<5;n++){const [y,mm]=m.split('-').map(Number),ult=new Date(y,mm,0).getDate(),dt=d=>`${m}-${String(Math.min(d,ult)).padStart(2,'0')}`;
+    F.forEach(f=>{if(f.estimativa||(f.inicio&&f.inicio>m)||(f.fim&&m>f.fim)||(f.pagos&&f.pagos[m]))return;ad(dt(f.dia),-f.valor,f.descricao)});
+    FU.forEach(f=>{const pg=f.pagamentos||{};
+      if(isSem(f)){for(let d=1;d<=ult;d++){const k=dt(d);if(diaS(k)===(f.diaSemana??5)&&k>=(f.inicio||'')&&!pg[k]&&k>=maisD(hj,-7))ad(k,-f.valorSemana,`${f.nome} (semana)`)}return}
+      const sal=f.salario||2*(f.quinzena||0);
+      if(!pg[dt(5)]&&dt(5)>=maisD(hj,-10)){const vale=m===m0||n===1&&hj.slice(8)>'05'?advPend(f).reduce((a,[,x])=>a+x.valor,0):0;ad(dt(5),-Math.max(0,sal*0.4641+90-vale),`Salário ${f.nome}`)} // 60% − INSS (~7,6%) − VT 6% + VT em dinheiro
+      if(!pg[dt(20)]&&dt(20)>=maisD(hj,-10))ad(dt(20),-(sal*0.4+80),`Adiantamento ${f.nome}`)});
+    if(folha&&m>m0&&!P.some(x=>x.grupo==='encargos'&&ym(x.venc)===m))ad(dt(20),-(folha*0.1559+85),'FGTS, INSS e Simples');
+    const isRet=c=>c.tipo==='saida'&&ym(c.data)===m&&(/assis\s*pessoal/i.test(c.descricao||'')||/retirada pessoal|transfer[eê]ncias \(francisco\)/i.test(c.categoria||''));
+    const falta=Math.max(0,PG_RET-C.filter(isRet).reduce((a,c)=>a+c.valor,0));const sx=[];for(let d=1;d<=ult;d++){const k=dt(d);if(diaS(k)===5&&k>=hj)sx.push(k)}
+    if(falta){if(sx.length)sx.forEach(k=>ad(k,-falta/sx.length,'Retirada do Assis'));else ad(dt(ult),-falta,'Retirada do Assis')}
+    m=mm===12?`${y+1}-01`:`${y}-${String(mm+1).padStart(2,'0')}`}
+  return{E,M,atras:r2(atras),hj,fim}}
+function pgProjeta(){const X=pgEventos(),S=pgSaldo(),D=[];let b=S.t;for(let d=X.hj;d<=X.fim;d=maisD(d,1)){const ev=X.E.filter(e=>e.d===d);b=r2(b+ev.reduce((a,e)=>a+e.v,0));D.push({d,b,ev})}
+  const lim=maisD(X.hj,PG_JAN);
+  const pior=(a,z)=>D.reduce((p,x)=>x.d>=a&&x.d<=z&&(!p||x.b<p.b)?x:p,null);
+  const janela=d=>{const z=maisD(d,30);return z>lim?z:lim}; // decide pelos próximos 45 dias, ou 30 depois do gasto
+  const longe=pior(maisD(lim,1),X.fim);
+  return{...X,S,D,lim,pior,janela,longe}}
+function pgResposta(X,v,d){const p=X.pior(d,X.janela(d)),menor=r2(p.b-v);
+  const quando=lim=>{const x=X.D.find(x=>x.d>d&&maisD(x.d,30)<=X.fim&&X.pior(x.d,X.janela(x.d)).b-v>=lim);return x?x.d:null};
+  const depois=menor>=0&&X.longe&&X.longe.b-v<0?` Mais para frente, em ${dm(X.longe.d)}, a previsão fica negativa: dá para ajustar até lá.`:'';
+  if(menor>=PG_RES)return{c:'sim',t:'Pode gastar',p:`As contas continuam pagas. No dia mais apertado (${dm(p.d)}) ainda sobram ${brl(menor)}.${depois}`};
+  if(menor>=0){const q=quando(PG_RES);return{c:'ate',t:'Dá, mas fica apertado',p:`Nenhuma conta deixa de ser paga, mas em ${dm(p.d)} sobram só ${brl(menor)}. Só faça se for urgente.${q?` A partir de ${dm(q)} fica mais tranquilo.`:''}${depois}`}}
+  const f=X.D.find(x=>x.d>=d&&x.b-v<0),z=X.D.filter(x=>x.d<=f.d).flatMap(x=>x.d>=maisD(f.d,-3)?x.ev:[]).filter(e=>e.v<0).sort((a,b)=>a.v-b.v)[0];
+  const falta=`Se gastar em ${dm(d)}, em ${dm(f.d)} vai faltar dinheiro${z?` para: ${z.n}`:''}. No pior dia (${dm(p.d)}) faltam ${brl(-menor)}.`;
+  const q=quando(PG_RES)||quando(0);
+  return q?{c:'nao',t:`Espere até ${dm(q)}`,p:falta}:{c:'nao',t:'Agora não cabe',p:falta+' Só cabe se adiar ou diminuir outra conta.'}}
+function modoPosso(on){document.querySelector('.wrap').classList.toggle('so-posso',on)}
+let PGX=null;
+function pgAtualiza(){if(!PGX)return;const el=$('#pgRes'),v=parseVal(PQ.v),d=PQ.d&&PQ.d>=PGX.hj?PQ.d:PGX.hj;
+  if(!PQ.v.trim()){el.innerHTML='<p class="note" style="margin:0">Digite o valor e o dia. A resposta aparece aqui.</p>';return}
+  if(!(v>0)){el.innerHTML='<p class="err" style="margin:0">Digite um valor, por exemplo 350,00.</p>';return}
+  if(d>PGX.fim){el.innerHTML=`<p class="err" style="margin:0">A previsão vai até ${fmtD(PGX.fim)}. Escolha um dia antes disso.</p>`;return}
+  const r=pgResposta(PGX,v,d);
+  el.innerHTML=`<div class="pg-res pg-${r.c}"><b class="v">${r.t}</b><p>${esc(r.p)}</p></div>${canWrite?'<button type="button" id="pgAdd" style="align-self:flex-start">Colocar nas contas a pagar</button>':''}`;
+  const b=$('#pgAdd');if(b)b.onclick=()=>{PRE={n:PQ.n,v:PQ.v,d};openForm('pagar')}}
+function renderPosso(){const L0=$('#list');
+  if(!$('#pgForm')){if(!PQ.d)PQ.d=today();
+    L0.innerHTML=`<div class="plan"><div class="hero" id="pgForm" style="gap:12px"><div class="grid2">${fld('pg_v','Quanto quer gastar? (R$)','text',PQ.v,'inputmode="decimal" placeholder="0,00" autocomplete="off"')}${fld('pg_d','Em que dia?','date',PQ.d,`min="${today()}"`)}</div>${fld('pg_n','Com o quê? (opcional)','text',PQ.n,'placeholder="ex.: pneu" autocomplete="off"')}<div id="pgRes" aria-live="polite" style="display:flex;flex-direction:column;gap:10px"></div></div><div id="pgNums" class="plan"></div></div>`;
+    $('#pg_v').oninput=e=>{PQ.v=e.target.value;pgAtualiza()};$('#pg_d').onchange=e=>{PQ.d=e.target.value;pgAtualiza()};$('#pg_n').oninput=e=>{PQ.n=e.target.value}}
+  if(loaded<6){$('#pgRes').innerHTML='<p class="note" style="margin:0">Carregando…</p>';return}
+  const X=PGX=pgProjeta(),pior=X.pior(X.hj,X.lim),mn=pior.b,livre=Math.max(0,r2(mn-PG_RES)),res=Math.max(0,Math.min(PG_RES,mn)),dono=r2(X.S.t-livre-res);
+  const SM=[];for(let i=0,ini=X.S.t;i<X.D.length&&(SM.length<6||SM[SM.length-1].z<(X.longe&&X.longe.b<0?X.longe.d:X.lim));){const w=[];do{w.push(X.D[i++])}while(i<X.D.length&&diaS(X.D[i].d)!==6);const ev=w.flatMap(x=>x.ev);SM.push({a:w[0].d,z:w[w.length-1].d,e:ev.filter(x=>x.v>0).reduce((a,x)=>a+x.v,0),s:-ev.filter(x=>x.v<0).reduce((a,x)=>a+x.v,0),f:w[w.length-1].b,m:Math.min(...w.map(x=>x.b))})}
+  const pm=Math.min(...SM.map(s=>s.m)),n0=n=>Math.round(n).toLocaleString('pt-BR');
+  const lim=(ja,t)=>ja>=t?`passou ${brl(ja-t)}`:`ainda ${brl(t-ja)}`;
+  $('#pgNums').innerHTML=`<div class="hero"><span class="lbl">Livre para gasto novo</span><span class="big ${livre>0?'pos':mn<0?'neg':''}">${brl(livre)}</span>
+      <small>${mn<0?`Atenção: do jeito que está, em ${dm(pior.d)} faltam ${brl(-mn)} mesmo sem gasto novo.`:`Nos próximos 45 dias, o mais apertado é ${dm(pior.d)}, com ${brl(mn)} no caixa.`}</small>
+      ${X.longe&&X.longe.b<0?`<div class="pg-res pg-ate"><p><b>Mais para frente:</b> em ${dm(X.longe.d)} a previsão mostra falta de ${brl(-X.longe.b)}. Ainda dá tempo de ajustar as contas.</p></div>`:''}
+      <div><div class="pg-l"><span>Tem agora<small>${brl(X.S.c)} no banco · ${brl(X.S.d)} em dinheiro</small></span><span>${brl(X.S.t)}</span></div>
+      <div class="pg-l"><span>Já tem dono<small>contas que vão vencer antes de entrar dinheiro suficiente</small></span><span>${brl(dono)}</span></div>
+      <div class="pg-l"><span>Reserva para imprevisto<small>a meta é manter ${brl(PG_RES)}</small></span><span>${brl(res)}</span></div></div></div>
+    <div class="hero"><span class="lbl">Limites desta semana</span>
+      <div class="pg-l"><span>Fécula<small>limite de ${brl(X.M.fec)} por semana</small></span><span>${lim(X.M.fecJa,X.M.fec)}</span></div>
+      <div class="pg-l"><span>Dia a dia<small>gasolina, compras, almoço · até ${brl(X.M.dia)}</small></span><span>${lim(X.M.diaJa,X.M.dia)}</span></div></div>
+    <div class="hero"><span class="lbl">Próximas semanas</span><table class="pg-sem"><thead><tr><th>Semana</th><th>Entra</th><th>Sai</th><th>Menor saldo</th></tr></thead><tbody>${SM.map(s=>`<tr class="${s.m===pm?'pior':''}"><td>${dm(s.a)} a ${dm(s.z)}</td><td>${n0(s.e)}</td><td>${n0(s.s)}</td><td class="${s.m<0?'neg':''}">${n0(s.m)}</td></tr>`).join('')}</tbody></table>
+      <small>Conta os boletos já emitidos, as contas com data, salários, fécula toda semana e a retirada do Assis. As vendas novas são estimadas em 90% da média das últimas 4 semanas, menos em semana com feriado.${X.atras?` Fora da conta: ${brl(X.atras)} em boletos vencidos e não pagos.`:''}</small></div>`;
+  pgAtualiza()}
 
 function renderPlano(){
   const hj=today(),agoraM=hj.slice(0,7),eAtual=cur===agoraM,futuro=cur>agoraM;
@@ -557,6 +664,7 @@ function openForm(kind,item){
       `<div class="grid2">${fld('i_dia','Dia do vencimento','number',it.dia||5,'min="1" max="31"')}<div></div></div><div class="grid2">${fld('i_ini','Começa em (mês)','month',it.inicio||cur)}${fld('i_fim','Termina em (mês, opcional)','month',it.fim||'')}</div>`+`<p class="note">Se o valor mudar, edite aqui; os meses já marcados como pagos mantêm o valor da época.</p>`;
   }
   $('#fBody').innerHTML=h;$('#fErr').hidden=true;$('#panel').hidden=false;
+  if(kind==='pagar'&&!item&&PRE){$('#i_desc').value=PRE.n;$('#i_val').value=PRE.v;$('#i_ve').value=PRE.d;$('#i_cat').value='Outros'}PRE=null;
   if(kind==='func'){const t=()=>{const w=$('#i_freq').value==='semanal';$('#lblVal').textContent=w?'Valor por semana (R$)':'Salário mensal (R$)';$('#boxDia').hidden=!w};t();$('#i_freq').onchange=t}
   if(kind==='func'&&item){const d=$('#delFu');let arm=false;d.onclick=async()=>{if(!arm){arm=true;d.textContent='Toque de novo para confirmar';return}try{await db.doc('funcionarios/'+item.id).delete();$('#panel').hidden=true}catch(x){alertErr(x)}}}
   if(kind==='pag'){const u=()=>{$('#liqNote').textContent='Valor pago: '+brl((parseVal($('#i_val').value)||0)+(parseVal($('#i_vt').value)||0)-(parseVal($('#i_desc2').value)||0))};u();['#i_val','#i_vt','#i_desc2'].forEach(q=>$(q).oninput=u)}
