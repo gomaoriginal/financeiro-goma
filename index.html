@@ -264,12 +264,17 @@ function fluxoMes(){if(!SALDO)return null;const am=ym(SALDO.data);if(cur<am)retu
   let ini=SALDO.valor;if(!ab){const m=somaMov(SALDO.data,cur+'-00');ini=r2(SALDO.valor+m.e-m.s)}
   const m=somaMov(lo,cur+'-31');return{ini,e:m.e,s:m.s,abertura:ab}}
 function saldoAtual(){if(!SALDO)return null;const mov=movimentosApos(SALDO.data);return{v:Math.round((SALDO.valor+mov)*100)/100,mov}}
+const FEC_PADRAO=6800; // média semanal de fécula (editável em Despesas fixas)
+const fecSem=f=>f&&f.semanal>0?f.semanal:FEC_PADRAO;
 function realFecula(){const re=/f[ée]cula/i;let t=0;C.forEach(c=>{if(c.tipo==='saida'&&ym(c.data)===cur&&re.test(c.descricao||''))t+=c.valor});P.forEach(x=>{if(x.pago&&ym(x.pago)===cur&&re.test(x.descricao||''))t+=x.valor});return r2(t)}
+function fecDatas(mes){const hj=today(),seg=maisD(hj,-((diaS(hj)+6)%7)),out=[];const ja=C.some(c=>c.tipo==='saida'&&/f[ée]cula/i.test(c.descricao||'')&&!/atrasad/i.test(c.descricao||'')&&c.data>=seg&&c.data<=hj);
+  if(!ja&&ym(hj)===mes)out.push(hj);
+  for(let s=maisD(seg,7);ym(s)<=mes;s=maisD(s,7)){const k=maisD(s,2);if(ym(k)===mes)out.push(k)}
+  return out}
 function prevRows(){
   const rows=[];const [yy,mm]=cur.split('-');
   F.filter(ativoF).forEach(f=>{const p=f.pagos&&f.pagos[cur];const d=`${cur}-${String(f.dia).padStart(2,'0')}`;
-    if(f.estimativa){const re=/f[ée]cula/i;const real=realFecula();const ag=r2(P.filter(x=>!x.pago&&ym(x.venc)===cur&&re.test(x.descricao||'')).reduce((a,x)=>a+x.valor,0));
-      rows.push({g:'Estimativas',nome:f.descricao,dia:'',valor:Math.max(0,r2(f.valor-real-ag)),pago:false,vt:false,est:true,real,ag,base:f.valor});return}
+    if(f.estimativa){fecDatas(cur).forEach(k=>rows.push({g:'Fécula da semana',nome:'Fécula da semana',dia:k,valor:fecSem(f),pago:false,vt:false,fec:true}));return}
     rows.push({g:'Despesas fixas',nome:f.descricao,dia:d,valor:p?(p.valor??f.valor):f.valor,pago:!!p,vt:false})});
   FU.forEach(f=>{const pg=f.pagamentos||{};datasPgto(f).forEach(k=>{const p=pg[k];
     rows.push({g:'Funcionários',nome:`${f.nome} · ${isSem(f)?'semana':'quinzena'}`,dia:k,valor:p?p.valor:baseVal(f),pago:!!p,vt:!p&&!f.semVT})})});
@@ -409,8 +414,8 @@ function render(){
   }else{
     let rows=F.filter(ativoF).sort((a,b)=>(a.dia||0)-(b.dia||0));
     if(filt==='pend')rows=rows.filter(f=>!(f.pagos&&f.pagos[cur]));if(filt==='paga')rows=rows.filter(f=>f.pagos&&f.pagos[cur]);
-    html=rows.map(f=>{if(f.estimativa){const rl=realFecula();return`<article class="card"><div class="t">${esc(f.descricao)}<span class="pill" style="background:var(--accent-soft);color:var(--fg)">Estimativa</span></div><div class="v">${brl(f.valor)}</div>
-      <div class="tags"><span class="tag"><i>Já comprado no mês</i>${brl(rl)}</span><span class="tag"><i>Falta da previsão</i>${brl(Math.max(0,f.valor-rl))}</span><span class="tag"><i>Categoria</i>${esc(f.categoria)}</span></div>
+    html=rows.map(f=>{if(f.estimativa){const rl=realFecula();return`<article class="card"><div class="t">${esc((f.descricao||'').replace(/previsão mensal/i,'previsão por semana'))}<span class="pill" style="background:var(--accent-soft);color:var(--fg)">Estimativa</span></div><div class="v">${brl(fecSem(f))} por semana</div>
+      <div class="tags"><span class="tag"><i>Já comprado no mês</i>${brl(rl)}</span><span class="tag"><i>Compras que faltam no mês</i>${fecDatas(cur).length}</span><span class="tag"><i>Categoria</i>${esc(f.categoria)}</span></div>
       <div class="obs">Só para base de cálculo: não conta como saída. As compras reais de fécula são lançadas em Entradas e saídas ou em Contas a pagar.</div>
       ${canWrite?`<div class="acts"><button data-a="editF" data-id="${f.id}">Editar</button><button class="danger" data-a="del" data-c="fixas" data-id="${f.id}">Excluir</button></div>`:''}</article>`}
       const p=f.pagos&&f.pagos[cur];const [y,m]=cur.split('-');const dv=`${String(f.dia).padStart(2,'0')}/${m}/${y}`;
@@ -449,7 +454,7 @@ function pgMedias(hj){const de=maisD(hj,-28),ok=d=>d&&d>de&&d<=hj;const re=/f[é
   const fec=C.filter(c=>c.tipo==='saida'&&/f[ée]cula/i.test(c.descricao||'')&&!/atrasad/i.test(c.descricao||''));
   return{seg,bol:r2(V.filter(v=>ok(v.emissao)).reduce((a,v)=>a+v.valor,0)/4*PG_PRUD),vista:r2(C.filter(c=>c.categoria==='Venda à vista'&&ok(c.data)).reduce((a,c)=>a+c.valor,0)/4*PG_PRUD),
     dia:r2(C.filter(c=>ddia(c)&&ok(c.data)).reduce((a,c)=>a+c.valor,0)/4),diaJa:r2(C.filter(c=>ddia(c)&&c.data>=seg&&c.data<=hj).reduce((a,c)=>a+c.valor,0)),
-    fec:r2(est?est.valor*12/52:fec.filter(c=>ok(c.data)).reduce((a,c)=>a+c.valor,0)/4),fecJa:r2(fec.filter(c=>c.data>=seg&&c.data<=hj).reduce((a,c)=>a+c.valor,0))}}
+    fec:fecSem(est),fecJa:r2(fec.filter(c=>c.data>=seg&&c.data<=hj).reduce((a,c)=>a+c.valor,0))}}
 function pgSaldo(){const sv=cur;cur=today().slice(0,7);try{const o=porForma(),c=r2((o.conta.ini||0)+o.conta.e-o.conta.s),d=r2((o.dinheiro.ini||0)+o.dinheiro.e-o.dinheiro.s);return{c,d,t:r2(c+d)}}finally{cur=sv}}
 function pgEventos(){const hj=today(),fim=maisD(hj,PG_DIAS),M=pgMedias(hj),E=[];let atras=0;
   const ad=(d,v,n)=>{if(v&&d<=fim)E.push({d:d<hj?hj:d,v:r2(v),n})};
@@ -538,11 +543,11 @@ function renderPlano(){
   const ok=livre>=0;
   // reserva para o começo do mês seguinte
   let prox=[],tp=0;if(eAtual){const sv=cur;let [ny,nm]=cur.split('-').map(Number);nm++;if(nm>12){nm=1;ny++}cur=ny+'-'+String(nm).padStart(2,'0');
-    try{prox=prevRows().filter(r=>!r.pago&&!r.est&&!r.late&&r.dia&&Number(r.dia.slice(8))<=10)}finally{cur=sv}tp=r2(prox.reduce((a,r)=>a+r.valor,0))}
+    try{prox=prevRows().filter(r=>!r.pago&&!r.est&&!r.fec&&!r.late&&r.dia&&Number(r.dia.slice(8))<=10)}finally{cur=sv}tp=r2(prox.reduce((a,r)=>a+r.valor,0))}
   // retirada do Assis
   const RET=2000;const isRet=c=>c.tipo==='saida'&&(/assis\s*pessoal/i.test(c.descricao||'')||/retirada pessoal|transfer[eê]ncias \(francisco\)/i.test(c.categoria||''));
   const tirou=r2(C.filter(c=>isRet(c)&&ym(c.data)===cur).reduce((a,c)=>a+c.valor,0));const faltaRet=Math.max(0,r2(RET-tirou));
-  const livreReal=r2(livre-tp-(eAtual?faltaRet:0));const okR=livreReal>=0;
+  const livreReal=r2(livre-(eAtual?faltaRet:0));const okR=livreReal>=0;
   let h='<div class="plan">';
   if(eAtual){
     h+=`<div class="hero"><span class="lbl">Dinheiro da empresa · ${nomeM}</span>
@@ -550,13 +555,12 @@ function renderPlano(){
       <tr><td style="padding:5px 0">Tem agora (banco + dinheiro)</td><td class="vv" style="text-align:right;font-family:var(--f-num)">${brl(tem??0)}</td></tr>
       <tr><td style="padding:5px 0">+ Boletos que ainda vão entrar até ${fmtD(fimM).slice(0,5)}</td><td style="text-align:right;font-family:var(--f-num)" class="pos">+ ${brl(totE)}</td></tr>
       <tr><td style="padding:5px 0">− Contas que faltam pagar em ${nomeM}</td><td style="text-align:right;font-family:var(--f-num)" class="neg">− ${brl(totC)}</td></tr>
-      <tr><td style="padding:5px 0">− Guardar para as contas de 1 a 10 do mês que vem</td><td style="text-align:right;font-family:var(--f-num)" class="neg">− ${brl(tp)}</td></tr>
       <tr><td style="padding:5px 0">− Retirada do Assis que ainda falta no mês</td><td style="text-align:right;font-family:var(--f-num)" class="neg">− ${brl(faltaRet)}</td></tr>
-      <tr><td style="padding:8px 0 0;border-top:1px solid var(--line);font-weight:600">${okR?'Sobra livre na empresa':'Falta na empresa'}</td><td style="padding-top:8px;border-top:1px solid var(--line);text-align:right"><span class="big ${okR?'pos':'neg'}" style="font-size:28px">${brl(Math.abs(livreReal))}</span></td></tr>
+      <tr><td style="padding:8px 0 0;border-top:1px solid var(--line);font-weight:600">${okR?`Deve terminar ${nomeM} com`:'Vai faltar neste mês'}</td><td style="padding-top:8px;border-top:1px solid var(--line);text-align:right"><span class="big ${okR?'pos':'neg'}" style="font-size:28px">${brl(Math.abs(livreReal))}</span></td></tr>
     </table>
-    <small>${okR?'É o que a empresa tem de folga para compras extras (fécula a mais, embalagem, imprevistos) sem atrasar nenhuma conta. Não é dinheiro para gasto pessoal: a parte do Assis está separada no quadro abaixo.':'Mesmo com os boletos que vão entrar, não dá para cobrir tudo. Segure compras que não forem urgentes e priorize as contas com data.'}</small>
-    ${base>0?`<div class="meter" role="img" aria-label="Uso do dinheiro"><span style="width:${Math.min(100,totC/base*100)}%;background:var(--bad)"></span><span style="width:${Math.min(100,Math.max(0,tp/base*100))}%;background:var(--warn)"></span><span style="width:${Math.min(100,Math.max(0,faltaRet/base*100))}%;background:var(--accent)"></span><span style="flex:1;background:var(--ok-soft)"></span></div>
-    <div class="mleg"><span><span class="dot" style="background:var(--bad)"></span> Contas do mês</span><span><span class="dot" style="background:var(--warn)"></span> Reserva começo do mês</span><span><span class="dot" style="background:var(--accent)"></span> Retirada Assis</span><span><span class="dot" style="background:var(--ok-soft);border:1px solid var(--line)"></span> Livre</span></div>`:''}
+    <small>${okR?'Esse dinheiro não está livre: ele paga as contas do começo do mês que vem. Para saber se um gasto novo cabe, use a aba "Posso gastar?".':'Mesmo com os boletos que vão entrar, não dá para cobrir tudo. Segure compras que não forem urgentes e priorize as contas com data.'}</small>
+    ${base>0?`<div class="meter" role="img" aria-label="Uso do dinheiro"><span style="width:${Math.min(100,totC/base*100)}%;background:var(--bad)"></span><span style="width:${Math.min(100,Math.max(0,faltaRet/base*100))}%;background:var(--accent)"></span><span style="flex:1;background:var(--ok-soft)"></span></div>
+    <div class="mleg"><span><span class="dot" style="background:var(--bad)"></span> Contas do mês</span><span><span class="dot" style="background:var(--accent)"></span> Retirada Assis</span><span><span class="dot" style="background:var(--ok-soft);border:1px solid var(--line)"></span> Fica para o mês que vem</span></div>`:''}
     </div>`;
     h+=`<div class="hero" style="gap:4px"><span class="lbl">Retirada pessoal do Assis · ${nomeM}</span>
       <div style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px"><span>Combinado <b style="font-family:var(--f-num)">${brl(RET)}</b> por mês</span><span>Já tirou <b style="font-family:var(--f-num)">${brl(tirou)}</b></span><span>Ainda pode tirar <b class="${faltaRet>0?'pos':''}" style="font-family:var(--f-num)">${brl(faltaRet)}</b></span></div>
@@ -660,7 +664,7 @@ function openForm(kind,item){
      +(item?fld('i_pg','Pago em (vazio se em aberto)','date',it.pago||''):`<div class="grid2">${fld('i_np','Nº de parcelas','number','1','min="1" max="60"')}${fld('i_int','Dias entre parcelas','number','30','min="1" max="365"')}</div><p class="note">Ex.: 3 parcelas de 7 em 7 dias. Cada parcela vira uma conta com sua data; dá para editar uma a uma depois.</p>`)
      +fld('i_obs','Observação (opcional)','text',it.obs||'');
   }else{$('#fTitle').textContent=item?'Editar despesa fixa':'Nova despesa fixa';
-    h=fld('i_desc','Descrição (ex.: Salário – Maria)','text',it.descricao)+`<div class="grid2">${sel('i_cat','Categoria',CAT_OUT,it.categoria||'Funcionários')}${fld('i_val','Valor mensal (R$)','text',it.valor!=null?String(it.valor).replace('.',','):'','inputmode="decimal" placeholder="0,00"')}</div>`+
+    h=fld('i_desc','Descrição (ex.: Salário – Maria)','text',it.descricao)+`<div class="grid2">${sel('i_cat','Categoria',CAT_OUT,it.categoria||'Funcionários')}${fld('i_val',it.estimativa?'Valor por semana (R$)':'Valor mensal (R$)','text',it.estimativa?String(fecSem(it)).replace('.',','):it.valor!=null?String(it.valor).replace('.',','):'','inputmode="decimal" placeholder="0,00"')}</div>`+
       `<div class="grid2">${fld('i_dia','Dia do vencimento','number',it.dia||5,'min="1" max="31"')}<div></div></div><div class="grid2">${fld('i_ini','Começa em (mês)','month',it.inicio||cur)}${fld('i_fim','Termina em (mês, opcional)','month',it.fim||'')}</div>`+`<p class="note">Se o valor mudar, edite aqui; os meses já marcados como pagos mantêm o valor da época.</p>`;
   }
   $('#fBody').innerHTML=h;$('#fErr').hidden=true;$('#panel').hidden=false;
@@ -716,7 +720,7 @@ $('#form').onsubmit=async e=>{
     data={nome:n,freq:w?'semanal':'quinzenal',admissao:ini,semVT:$('#i_semvt').checked,legenda:editing?.legenda||'',pagamentos:editing?.pagamentos||{},adiant:editing?.adiant||{}};
     if(w)Object.assign(data,{inicio:ini,valorSemana:val,diaSemana:Number($('#i_dsem').value)});else Object.assign(data,{salario:val,quinzena:Math.round(val*50)/100});
   }else{const d=$('#i_desc').value.trim();if(!d)return err('Informe a descrição.');const dia=Math.min(31,Math.max(1,parseInt($('#i_dia').value)||1));
-    data={descricao:d,categoria:$('#i_cat').value,valor:val,dia,pagos:editing?.pagos||{},inicio:$('#i_ini').value||'',fim:$('#i_fim').value||'',estimativa:!!editing?.estimativa};}
+    data={descricao:d,categoria:$('#i_cat').value,valor:val,dia,pagos:editing?.pagos||{},inicio:$('#i_ini').value||'',fim:$('#i_fim').value||'',estimativa:!!editing?.estimativa};if(data.estimativa){data.semanal=val;data.valor=r2(val*52/12)}}
   if(!db)return err('O armazenamento não está disponível nesta visualização.');
   try{ if(novaLoja)await db.collection('lojas').add({...novaLoja,criado:Date.now()});
        if(editing)await db.doc(col+'/'+editing.id).set({...data,criado:editing.criado||Date.now()});
