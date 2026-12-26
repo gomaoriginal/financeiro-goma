@@ -452,7 +452,9 @@ function pgMedias(hj){const de=maisD(hj,-28),ok=d=>d&&d>de&&d<=hj;const re=/f[é
   const ddia=c=>c.tipo==='saida'&&c.valor<400&&!re.test(c.descricao||'')&&!rc.test(c.categoria||'');
   const seg=maisD(hj,-((diaS(hj)+6)%7));const est=F.find(f=>f.estimativa&&/f[ée]cula/i.test(f.descricao||''));
   const fec=C.filter(c=>c.tipo==='saida'&&/f[ée]cula/i.test(c.descricao||'')&&!/atrasad/i.test(c.descricao||''));
-  return{seg,bol:r2(V.filter(v=>ok(v.emissao)).reduce((a,v)=>a+v.valor,0)/4*PG_PRUD),vista:r2(C.filter(c=>c.categoria==='Venda à vista'&&ok(c.data)).reduce((a,c)=>a+c.valor,0)/4*PG_PRUD),
+  const vp=V.filter(v=>ok(v.emissao)&&v.venc),tp=vp.reduce((a,v)=>a+v.valor,0),fx=(a,z)=>tp?vp.filter(v=>{const n=dias(v.emissao,v.venc);return n>a&&n<=z}).reduce((q,v)=>q+v.valor,0)/tp:0,p7=fx(-1,9),p14=fx(9,16);
+  const prazo=[[8,p7],[15,p14],[22,1-p7-p14]]; // quanto das vendas cai em 7, 14 ou 21 dias, pelo histórico
+  return{seg,prazo,bol:r2(V.filter(v=>ok(v.emissao)).reduce((a,v)=>a+v.valor,0)/4*PG_PRUD),vista:r2(C.filter(c=>c.categoria==='Venda à vista'&&ok(c.data)).reduce((a,c)=>a+c.valor,0)/4*PG_PRUD),
     dia:r2(C.filter(c=>ddia(c)&&ok(c.data)).reduce((a,c)=>a+c.valor,0)/4),diaJa:r2(C.filter(c=>ddia(c)&&c.data>=seg&&c.data<=hj).reduce((a,c)=>a+c.valor,0)),
     fec:fecSem(est),fecJa:r2(fec.filter(c=>c.data>=seg&&c.data<=hj).reduce((a,c)=>a+c.valor,0))}}
 const pgFlex=x=>x.grupo==='fecula-atrasada'; // dívida que só se paga se sobrar
@@ -463,7 +465,7 @@ function pgEventos(){const hj=today(),fim=maisD(hj,PG_DIAS),M=pgMedias(hj),E=[];
   P.forEach(x=>{if(!x.pago&&!pgFlex(x))ad(PQ.ad.has(x.id)?maisD(x.venc<hj?hj:x.venc,30):x.venc,-x.valor,x.descricao)});
   for(let s=M.seg,i=0;s<=fim;s=maisD(s,7),i++){const sex=maisD(s,4),sab=maisD(s,5),at=i===0;
     const ut=[0,1,2,3,4].reduce((a,n)=>a-(feriado(maisD(s,n))?0.1:0),1); // semana com feriado vende menos
-    if(!at){ad(diaUtil(maisD(s,22)),M.bol*ut,'Boletos de vendas novas');ad(sab,M.vista*ut,'Vendas à vista')}
+    if(!at){M.prazo.forEach(([n,p])=>ad(diaUtil(maisD(s,n)),M.bol*ut*p,'Boletos de vendas novas'));ad(sab,M.vista*ut,'Vendas à vista')}
     if(!at||!M.fecJa)ad(at?hj:maisD(s,2),-M.fec,'Fécula da semana');
     const dd=at?Math.max(0,M.dia-M.diaJa):M.dia;ad(at?maisD(s,6):sex,-dd,'Gastos do dia a dia')}
   const m0=hj.slice(0,7);let m=m0;const folha=FU.filter(f=>!isSem(f)).reduce((a,f)=>a+(f.salario||0),0);
