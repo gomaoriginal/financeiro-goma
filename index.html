@@ -438,8 +438,8 @@ function render(){
 
 
 /* ===== Posso gastar? — projeta o caixa dia a dia e responde se um gasto novo cabe ===== */
-const PG_RES=1000,PG_DIAS=90,PG_JAN=45,PG_RET=2000,PG_PRUD=0.9; // reserva de segurança, dias projetados, dias que decidem a resposta, retirada mensal do Assis, prudência nas vendas novas
-let PQ={v:'',d:'',n:''},PRE=null;
+const PG_RES=1000,PG_DIAS=90,PG_JAN=45,PG_RET=2000,PG_PRUD=1; // reserva de segurança, dias projetados, dias que decidem a resposta, retirada mensal do Assis, fração da média de vendas usada (a segurança já vem da reserva)
+let PQ={v:'',d:'',n:'',ad:new Set()},PRE=null;
 const isoD=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
 const maisD=(s,n)=>{const x=new Date(s+'T12:00');x.setDate(x.getDate()+n);return isoD(x)};
 const diaS=s=>new Date(s+'T12:00').getDay();
@@ -460,7 +460,7 @@ function pgSaldo(){const sv=cur;cur=today().slice(0,7);try{const o=porForma(),c=
 function pgEventos(){const hj=today(),fim=maisD(hj,PG_DIAS),M=pgMedias(hj),E=[];let atras=0;
   const ad=(d,v,n)=>{if(v&&d<=fim)E.push({d:d<hj?hj:d,v:r2(v),n})};
   V.forEach(v=>{if(v.pago||!v.venc||ym(v.emissao)<'2026-10')return;const cai=diaUtil(maisD(v.venc,1));if(cai<hj)atras+=v.valor;else ad(cai,v.valor,'Boletos já emitidos')});
-  P.forEach(x=>{if(!x.pago&&!pgFlex(x))ad(x.venc,-x.valor,x.descricao)});
+  P.forEach(x=>{if(!x.pago&&!pgFlex(x))ad(PQ.ad.has(x.id)?maisD(x.venc<hj?hj:x.venc,30):x.venc,-x.valor,x.descricao)});
   for(let s=M.seg,i=0;s<=fim;s=maisD(s,7),i++){const sex=maisD(s,4),sab=maisD(s,5),at=i===0;
     const ut=[0,1,2,3,4].reduce((a,n)=>a-(feriado(maisD(s,n))?0.1:0),1); // semana com feriado vende menos
     if(!at){ad(diaUtil(maisD(s,22)),M.bol*ut,'Boletos de vendas novas');ad(sab,M.vista*ut,'Vendas à vista')}
@@ -491,10 +491,11 @@ function pgResposta(X,v,d){const p=X.pior(d,X.janela(d)),menor=r2(p.b-v);
   const depois=menor>=0&&X.longe&&X.longe.b-v<0?` Mais para frente, em ${dm(X.longe.d)}, a previsão fica negativa: dá para ajustar até lá.`:'';
   if(menor>=PG_RES)return{c:'sim',t:'Pode gastar',p:`As contas continuam pagas. No dia mais apertado (${dm(p.d)}) ainda sobram ${brl(menor)}.${depois}`};
   if(menor>=0){const q=quando(PG_RES);return{c:'ate',t:'Dá, mas fica apertado',p:`Nenhuma conta deixa de ser paga, mas em ${dm(p.d)} sobram só ${brl(menor)}. Só faça se for urgente.${q?` A partir de ${dm(q)} fica mais tranquilo.`:''}${depois}`}}
+  if(p.b<0)return{c:'nao',t:'Ainda não cabe',p:`Mesmo sem esse gasto, já faltam ${brl(-p.b)} em ${dm(p.d)}. Com ele, faltariam ${brl(-menor)}. Veja abaixo, em "E se eu adiar?", o que faz caber.`};
   const f=X.D.find(x=>x.d>=d&&x.b-v<0),z=X.D.filter(x=>x.d<=f.d).flatMap(x=>x.d>=maisD(f.d,-3)?x.ev:[]).filter(e=>e.v<0).sort((a,b)=>a.v-b.v)[0];
   const falta=`Se gastar em ${dm(d)}, em ${dm(f.d)} vai faltar dinheiro${z?` para: ${z.n}`:''}. No pior dia (${dm(p.d)}) faltam ${brl(-menor)}.`;
   const q=quando(PG_RES)||quando(0);
-  return q?{c:'nao',t:`Espere até ${dm(q)}`,p:falta}:{c:'nao',t:'Agora não cabe',p:falta+' Só cabe se adiar ou diminuir outra conta.'}}
+  return q?{c:'nao',t:`Espere até ${dm(q)}`,p:falta}:{c:'nao',t:'Agora não cabe',p:falta+' Veja abaixo, em "E se eu adiar?", o que faz caber.'}}
 function modoPosso(on){document.querySelector('.wrap').classList.toggle('so-posso',on)}
 let PGX=null;
 function pgAtualiza(){if(!PGX)return;const el=$('#pgRes'),v=parseVal(PQ.v),d=PQ.d&&PQ.d>=PGX.hj?PQ.d:PGX.hj;
@@ -506,14 +507,17 @@ function pgAtualiza(){if(!PGX)return;const el=$('#pgRes'),v=parseVal(PQ.v),d=PQ.
   const b=$('#pgAdd');if(b)b.onclick=()=>{PRE={n:PQ.n,v:PQ.v,d};openForm('pagar')}}
 function renderPosso(){const L0=$('#list');
   if(!$('#pgForm')){if(!PQ.d)PQ.d=today();
-    L0.innerHTML=`<div class="plan"><div class="hero" id="pgForm" style="gap:12px"><div class="grid2">${fld('pg_v','Quanto quer gastar? (R$)','text',PQ.v,'inputmode="decimal" placeholder="0,00" autocomplete="off"')}${fld('pg_d','Em que dia?','date',PQ.d,`min="${today()}"`)}</div>${fld('pg_n','Com o quê? (opcional)','text',PQ.n,'placeholder="ex.: pneu" autocomplete="off"')}<div id="pgRes" aria-live="polite" style="display:flex;flex-direction:column;gap:10px"></div></div><div id="pgNums" class="plan"></div></div>`;
+    L0.innerHTML=`<div class="plan"><div class="hero" id="pgForm" style="gap:12px"><div class="grid2">${fld('pg_v','Quanto quer gastar? (R$)','text',PQ.v,'inputmode="decimal" placeholder="0,00" autocomplete="off"')}${fld('pg_d','Em que dia?','date',PQ.d,`min="${today()}"`)}</div>${fld('pg_n','Com o quê? (opcional)','text',PQ.n,'placeholder="ex.: pneu" autocomplete="off"')}<div id="pgRes" aria-live="polite" style="display:flex;flex-direction:column;gap:10px"></div></div><div id="pgAdia"></div><div id="pgNums" class="plan"></div></div>`;
+    $('#pgAdia').onchange=e=>{const i=e.target.dataset.adia;if(!i)return;e.target.checked?PQ.ad.add(i):PQ.ad.delete(i);renderPosso()}
     $('#pg_v').oninput=e=>{PQ.v=e.target.value;pgAtualiza()};$('#pg_d').onchange=e=>{PQ.d=e.target.value;pgAtualiza()};$('#pg_n').oninput=e=>{PQ.n=e.target.value}}
   if(loaded<6){$('#pgRes').innerHTML='<p class="note" style="margin:0">Carregando…</p>';return}
   const X=PGX=pgProjeta(),fx=P.filter(x=>pgFlex(x)&&!x.pago).sort((a,b)=>a.venc.localeCompare(b.venc)),pior=X.pior(X.hj,X.lim),mn=pior.b,livre=Math.max(0,r2(mn-PG_RES)),res=Math.max(0,Math.min(PG_RES,mn)),dono=r2(X.S.t-livre-res);
+  {const ls=P.filter(x=>!x.pago&&!pgFlex(x)&&x.venc<=X.lim).sort((a,b)=>a.venc.localeCompare(b.venc)),el=$('#pgAdia');
+    el.innerHTML=ls.length?`<div class="hero"><span class="lbl">E se eu adiar?</span><small>Marque uma conta para ver o que muda se ela for paga 30 dias depois. É só simulação: a data da conta não muda.</small><div>${ls.map(x=>`<label class="pg-l" style="cursor:pointer;align-items:center"><span style="display:flex;gap:10px;align-items:center;font-family:var(--f-body);white-space:normal"><input type="checkbox" data-adia="${esc(x.id)}" ${PQ.ad.has(x.id)?'checked':''} style="width:20px;height:20px;flex:none"><span>${esc(x.descricao)}<small class="note">vence ${dm(x.venc)}</small></span></span><span>${brl(x.valor)}</span></label>`).join('')}</div></div>`:''}
   const SM=[];for(let i=0,ini=X.S.t;i<X.D.length&&(SM.length<6||SM[SM.length-1].z<(X.longe&&X.longe.b<0?X.longe.d:X.lim));){const w=[];do{w.push(X.D[i++])}while(i<X.D.length&&diaS(X.D[i].d)!==6);const ev=w.flatMap(x=>x.ev);SM.push({a:w[0].d,z:w[w.length-1].d,e:ev.filter(x=>x.v>0).reduce((a,x)=>a+x.v,0),s:-ev.filter(x=>x.v<0).reduce((a,x)=>a+x.v,0),f:w[w.length-1].b,m:Math.min(...w.map(x=>x.b))})}
   const pm=Math.min(...SM.map(s=>s.m)),n0=n=>Math.round(n).toLocaleString('pt-BR');
   const lim=(ja,t)=>ja>=t?`passou ${brl(ja-t)}`:`ainda ${brl(t-ja)}`;
-  $('#pgNums').innerHTML=`<div class="hero"><span class="lbl">Livre para gasto novo</span><span class="big ${livre>0?'pos':mn<0?'neg':''}">${brl(livre)}</span>
+  $('#pgNums').innerHTML=`<div class="hero"><span class="lbl">Livre para gasto novo${PQ.ad.size?' · simulação':''}</span><span class="big ${livre>0?'pos':mn<0?'neg':''}">${brl(livre)}</span>
       <small>${mn<0?`Atenção: do jeito que está, em ${dm(pior.d)} faltam ${brl(-mn)} mesmo sem gasto novo.`:`Nos próximos 45 dias, o mais apertado é ${dm(pior.d)}, com ${brl(mn)} no caixa.`}</small>
       ${X.longe&&X.longe.b<0?`<div class="pg-res pg-ate"><p><b>Mais para frente:</b> em ${dm(X.longe.d)} a previsão mostra falta de ${brl(-X.longe.b)}. Ainda dá tempo de ajustar as contas.</p></div>`:''}
       <div><div class="pg-l"><span>Tem agora<small>${brl(X.S.c)} no banco · ${brl(X.S.d)} em dinheiro</small></span><span>${brl(X.S.t)}</span></div>
@@ -525,7 +529,7 @@ function renderPosso(){const L0=$('#list');
       <div class="pg-l"><span>Fécula<small>limite de ${brl(X.M.fec)} por semana</small></span><span>${lim(X.M.fecJa,X.M.fec)}</span></div>
       <div class="pg-l"><span>Dia a dia<small>gasolina, compras, almoço · até ${brl(X.M.dia)}</small></span><span>${lim(X.M.diaJa,X.M.dia)}</span></div></div>
     <div class="hero"><span class="lbl">Próximas semanas</span><table class="pg-sem"><thead><tr><th>Semana</th><th>Entra</th><th>Sai</th><th>Menor saldo</th></tr></thead><tbody>${SM.map(s=>`<tr class="${s.m===pm?'pior':''}"><td>${dm(s.a)} a ${dm(s.z)}</td><td>${n0(s.e)}</td><td>${n0(s.s)}</td><td class="${s.m<0?'neg':''}">${n0(s.m)}</td></tr>`).join('')}</tbody></table>
-      <small>Conta os boletos já emitidos, as contas com data, salários, fécula toda semana e a retirada do Assis. As vendas novas são estimadas em 90% da média das últimas 4 semanas, menos em semana com feriado.${X.atras?` Fora da conta: ${brl(X.atras)} em boletos vencidos e não pagos.`:''}</small></div>`;
+      <small>Conta os boletos já emitidos, as contas com data, salários, fécula toda semana e a retirada do Assis. As vendas novas são estimadas pela média das últimas 4 semanas, um pouco menos em semana com feriado. Se as vendas caírem, sobra menos.${X.atras?` Fora da conta: ${brl(X.atras)} em boletos vencidos e não pagos.`:''}</small></div>`;
   pgAtualiza()}
 
 function renderPlano(){
