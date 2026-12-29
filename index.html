@@ -136,6 +136,7 @@ input,select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-r
 .crow.late .dd{background:var(--bad-soft);color:var(--bad);border-color:transparent}
 .crow.soon .dd{background:var(--warn-soft);color:var(--warn);border-color:transparent}
 #senhaBox{background:var(--bg)}
+.wrap.so-gomas .summary,.wrap.so-gomas #formas,.wrap.so-gomas #alert,.wrap.so-gomas #prevBox,.wrap.so-gomas #histNote,.wrap.so-gomas #subtot,.wrap.so-gomas #filters{display:none!important}
 .wrap.so-posso .summary,.wrap.so-posso #formas,.wrap.so-posso #alert,.wrap.so-posso #prevBox,.wrap.so-posso .month,.wrap.so-posso #histNote,.wrap.so-posso #subtot,.wrap.so-posso #filters{display:none!important}
 .pg-res{border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
 .pg-res b.v{font-family:var(--f-display);font-size:24px;line-height:1.2}
@@ -180,6 +181,7 @@ input,select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-r
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="posso" aria-selected="true">Posso gastar?</button>
+    <button role="tab" data-tab="gomas" aria-selected="false">Gomas</button>
     <button role="tab" data-tab="plano" aria-selected="false">Planejamento do mês</button>
     <button role="tab" data-tab="vendas" aria-selected="false">Notas e boletos</button>
     <button role="tab" data-tab="caixa" aria-selected="false">Entradas e saídas</button>
@@ -348,9 +350,9 @@ function render(){
 
   renderPrev();
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
-  $('#addBtn').textContent={posso:'+ Novo lançamento',plano:'+ Novo lançamento',vendas:'+ Nova nota',caixa:'+ Novo lançamento',fixas:'+ Nova despesa fixa',func:'+ Novo funcionário'}[tab];
+  $('#addBtn').textContent={posso:'+ Novo lançamento',gomas:'+ Venda de goma',plano:'+ Novo lançamento',vendas:'+ Nova nota',caixa:'+ Novo lançamento',fixas:'+ Nova despesa fixa',func:'+ Novo funcionário'}[tab];
   $('#addBtn').hidden=!canWrite;$('#addPg').hidden=!canWrite||tab!=='fixas';
-  const fl={posso:[],plano:[],vendas:[['todos','Todos'],['aberto','Em aberto'],['vencido','Vencidos'],['pago','Pagos']],caixa:[['todos','Todos do mês'],['entrada','Entradas'],['saida','Saídas']],fixas:[['todos','Todas'],['pend','Pendentes no mês'],['paga','Pagas no mês']],func:[['todos','Todos']]}[tab];
+  const fl={posso:[],gomas:[],plano:[],vendas:[['todos','Todos'],['aberto','Em aberto'],['vencido','Vencidos'],['pago','Pagos']],caixa:[['todos','Todos do mês'],['entrada','Entradas'],['saida','Saídas']],fixas:[['todos','Todas'],['pend','Pendentes no mês'],['paga','Pagas no mês']],func:[['todos','Todos']]}[tab];
   if(!fl.some(f=>f[0]===filt))filt='todos';
   if(tab==='posso')$('#addPg').hidden=true;
   $('#filters').innerHTML=fl.map(([k,l])=>`<button class="chip" aria-pressed="${k===filt}" data-f="${k}">${l}</button>`).join('');
@@ -360,7 +362,8 @@ function render(){
   ls.innerHTML='<option value="">Todas as lojas</option>'+lojasAll.map(l=>`<option value="${esc(l.cnpj)}" ${l.cnpj===lojaF?'selected':''}>${esc(l.rede+' · '+l.loja)}</option>`).join('');
   if(tab!=='vendas')$('#subtot').hidden=true;
   const list=$('#list');let html='';
-  modoPosso(tab==='posso');
+  modoPosso(tab==='posso');document.querySelector('.wrap').classList.toggle('so-gomas',tab==='gomas');
+  if(tab==='gomas'){list.innerHTML=renderGomas();$('#status').hidden=loaded>=6;return}
   if(tab==='posso'){renderPosso();$('#status').hidden=loaded>=6;return}
   if(tab==='plano'){html=renderPlano();}
   else if(tab==='vendas'){
@@ -439,7 +442,7 @@ function render(){
 
 /* ===== Posso gastar? — projeta o caixa dia a dia e responde se um gasto novo cabe ===== */
 const PG_RES=1000,PG_DIAS=90,PG_JAN=45,PG_PEQ=100,PG_RET=2000,PG_PRUD=1; // reserva de segurança, dias projetados, dias que decidem a resposta, gasto pequeno (já previsto no dia a dia), retirada mensal do Assis, fração da média de vendas usada (a segurança já vem da reserva)
-let PQ={v:'',d:'',n:'',ad:new Set()},PRE=null;
+let PREG=null,PQ={v:'',d:'',n:'',ad:new Set()},PRE=null;
 const isoD=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
 const maisD=(s,n)=>{const x=new Date(s+'T12:00');x.setDate(x.getDate()+n);return isoD(x)};
 const diaS=s=>new Date(s+'T12:00').getDay();
@@ -504,6 +507,37 @@ function pgResposta(X,v,d){const p=X.pior(d,X.janela(d)),menor=r2(p.b-v);
   const falta=`Se gastar em ${dm(d)}, em ${dm(f.d)} vai faltar dinheiro${z?` para: ${z.n}`:''}. No pior dia (${dm(p.d)}) faltam ${brl(-menor)}.`;
   const q=quando(PG_RES)||quando(0);
   return q?{c:'nao',t:`Espere até ${dm(q)}`,p:falta}:{c:'nao',t:'Agora não cabe',p:falta+' Veja abaixo, em "E se eu adiar?", o que faz caber.'}}
+/* ===== Gomas: quantidade que sai por tipo ===== */
+const GOMA={g:{n:'G (1 kg)',preco:5,kg:1},p:{n:'P (500 g)',preco:2.5,kg:0.5},c:{n:'Castanha',preco:null,kg:0.5}},GOMA_INI='2026-12-28'; // preço à vista; castanha ainda sem preço definido
+function qtdDe(x){if(x.qtd)return{g:+x.qtd.g||0,p:+x.qtd.p||0,c:+x.qtd.c||0};const q={g:0,p:0,c:0};
+  for(const m of String(x.obs||'').matchAll(/([\d.]+)\s*un\s+Goma([^\d+]*)(1\s*kg|500\s*g)/gi)){const n=+m[1].replace(/\./g,'');if(/castanha/i.test(m[2]))q.c+=n;else if(/kg/i.test(m[3]))q.g+=n;else q.p+=n}
+  return q}
+const qTot=q=>q.g+q.p+q.c,qSoma=(a,b)=>({g:a.g+b.g,p:a.p+b.p,c:a.c+b.c}),qNum=n=>n.toLocaleString('pt-BR');
+function qCampos(q,auto){const i=(k,l)=>`<div class="f"><label for="i_q${k}">${l}</label><input id="i_q${k}" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="${q[k]||''}"></div>`;
+  return`<div id="qBox"><div class="f"><label>Quantas gomas saíram?</label></div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${i('g','G (1 kg)')}${i('p','P (500 g)')}${i('c','Castanha')}</div>${auto?'<p class="note" id="qNote" style="margin:6px 0 0"></p>':''}</div>`}
+const qLe=()=>{const n=k=>Math.max(0,parseInt(($('#i_q'+k)?.value||'').replace(/\D/g,''))||0);return{g:n('g'),p:n('p'),c:n('c')}};
+function qLiga(){const el=$('#i_val');if(!el||!$('#i_qg'))return;let mao=!!el.value;el.addEventListener('input',()=>{mao=!!el.value.trim()});
+  const u=()=>{const q=qLe(),v=q.g*GOMA.g.preco+q.p*GOMA.p.preco,nt=$('#qNote');
+    if(!mao)el.value=qTot(q)&&!q.c?v.toFixed(2).replace('.',','):'';
+    nt.textContent=q.c?`G e P somam ${brl(v)}. Some a castanha e digite o valor total.`:qTot(q)?`Pelo preço à vista: ${brl(v)}. Se cobrou diferente, mude o valor.`:'G R$ 5,00 e P R$ 2,50. O valor é calculado sozinho.'};
+  ['g','p','c'].forEach(k=>$('#i_q'+k).addEventListener('input',u));u()}
+function renderGomas(){const vz={g:0,p:0,c:0},R=[];
+  V.filter(v=>ym(v.emissao)===cur).forEach(v=>R.push({t:'v',d:v.emissao,n:v.rede==='Rufino'?`Rufino · ${v.loja}`:v.rede||v.cliente,q:qtdDe(v),v:v.valor,x:v}));
+  C.filter(c=>c.tipo==='entrada'&&c.categoria==='Venda à vista'&&ym(c.data)===cur).forEach(c=>R.push({t:'c',d:c.data,n:c.descricao,q:qtdDe(c),v:c.valor,x:c}));
+  const som=f=>R.filter(f).reduce((a,r)=>qSoma(a,r.q),vz),T=som(()=>true),Tv=som(r=>r.t==='v'),Tc=som(r=>r.t==='c'),kg=T.g+(T.p+T.c)*0.5;
+  const mes=new Date(cur+'-15T12:00').toLocaleDateString('pt-BR',{month:'long'}),td=q=>`<td>${qNum(q.g)}</td><td>${qNum(q.p)}</td><td>${qNum(q.c)}</td>`;
+  const tab=(h,l)=>`<table class="pg-sem"><thead><tr><th>${h}</th><th>G</th><th>P</th><th>Castanha</th></tr></thead><tbody>${l}</tbody></table>`;
+  const S={};R.forEach(r=>{const s=maisD(r.d,-((diaS(r.d)+6)%7));S[s]=qSoma(S[s]||vz,r.q)});
+  const N={};R.forEach(r=>{const k=r.n.trim().toLowerCase();N[k]=N[k]||{n:r.n.trim(),q:vz};N[k].q=qSoma(N[k].q,r.q)});
+  const top=Object.values(N).filter(x=>qTot(x.q)).sort((a,b)=>(b.q.g*2+b.q.p+b.q.c)-(a.q.g*2+a.q.p+a.q.c)).slice(0,10);
+  const falta=R.filter(r=>!qTot(r.q)&&r.d>=GOMA_INI).sort((a,b)=>b.d.localeCompare(a.d)),antes=R.filter(r=>!qTot(r.q)&&r.d<GOMA_INI);
+  return`<div class="plan"><div class="hero"><span class="lbl">Gomas que saíram · ${mes}</span>
+    <div>${['g','p','c'].map(k=>`<div class="pg-l" style="align-items:center"><span>${GOMA[k].n}</span><span style="font-size:24px">${qNum(T[k])}</span></div>`).join('')}</div>
+    <small>Ao todo, ${qNum(qTot(T))} pacotes (${qNum(kg)} kg de goma).${antes.length?` ${antes.length} vendas de antes de ${dm(GOMA_INI)} estão sem quantidade anotada e não entram na soma.`:''}</small></div>
+    ${falta.length?`<div class="hero"><span class="lbl">Falta dizer a quantidade</span><div>${falta.slice(0,15).map(r=>`<div class="pg-l" style="align-items:center"><span>${esc(r.n)}<small>${dm(r.d)} · ${brl(r.v)}</small></span><button type="button" data-goma="${r.t}" data-gid="${esc(r.x.id)}">Informar</button></div>`).join('')}</div>${falta.length>15?`<small>E mais ${falta.length-15}.</small>`:''}</div>`:''}
+    ${qTot(T)?`<div class="hero"><span class="lbl">Por tipo de venda</span>${tab('',`<tr><td>Notas</td>${td(Tv)}</tr><tr><td>À vista</td>${td(Tc)}</tr>`)}</div>
+    <div class="hero"><span class="lbl">Por semana</span>${tab('Semana',Object.keys(S).sort().map(s=>`<tr><td>${dm(s)} a ${dm(maisD(s,6))}</td>${td(S[s])}</tr>`).join(''))}</div>
+    <div class="hero"><span class="lbl">Quem mais levou</span>${tab('Cliente',top.map(x=>`<tr><td style="white-space:normal">${esc(x.n)}</td>${td(x.q)}</tr>`).join(''))}</div>`:''}</div>`}
 function modoPosso(on){document.querySelector('.wrap').classList.toggle('so-posso',on)}
 let PGX=null;
 function pgAtualiza(){if(!PGX)return;const el=$('#pgRes'),v=parseVal(PQ.v),d=PQ.d&&PQ.d>=PGX.hj?PQ.d:PGX.hj;
@@ -646,18 +680,18 @@ let editing=null,fKind=null;
 const fld=(id,label,type='text',val='',extra='')=>`<div class="f"><label for="${id}">${label}</label><input id="${id}" type="${type}" value="${esc(val)}" ${extra}></div>`;
 const sel=(id,label,opts,val)=>`<div class="f"><label for="${id}">${label}</label><select id="${id}">${opts.map(o=>`<option ${o===val?'selected':''}>${esc(o)}</option>`).join('')}</select></div>`;
 function openForm(kind,item){
-  fKind=kind;editing=item||null;const it=item||{};let h='';
+  fKind=kind;editing=item||null;const it=item||(kind==='caixa'&&PREG)||{};PREG=null;let h='';
   if(kind==='vendas'){$('#fTitle').textContent=item?'Editar nota':'Nova nota e boleto';
     const lo=lojasOrd();const curL=it.cnpj||(lojaF||'');
     h=`<div class="f"><label for="i_loja">Loja (supermercado)</label><select id="i_loja">${lo.map(l=>`<option value="${esc(l.cnpj)}" ${l.cnpj===curL?'selected':''}>${esc(l.rede+' · '+l.loja+' — '+l.cnpj)}</option>`).join('')}<option value="__new" ${lo.length?'':'selected'}>+ Cadastrar nova loja</option></select></div>
       <div id="newLoja" style="display:flex;flex-direction:column;gap:10px">${fld('i_rede','Rede / empresa','text','','list="redes" autocomplete="off" placeholder="ex.: Rufino"')}<datalist id="redes">${[...new Set(L.map(l=>l.rede))].map(r=>`<option value="${esc(r)}">`).join('')}</datalist><div class="grid2">${fld('i_lnome','Nome da loja / unidade','text','','placeholder="ex.: Gilberto Mestrinho"')}${fld('i_cnpj','CNPJ da loja','text','','inputmode="numeric" placeholder="00.000.000/0000-00"')}</div>${fld('i_lend','Endereço (opcional)','text','')}</div>`+
       `<div class="grid2">${fld('i_nf','Nº da nota fiscal','text',it.nf)}${fld('i_val','Valor (R$)','text',it.valor!=null?String(it.valor).replace('.',','):'','inputmode="decimal" placeholder="0,00"')}</div>`+
       `<div class="grid2">${fld('i_em','Data de emissão','date',it.emissao||today())}${fld('i_ve','Vencimento do boleto','date',it.venc||'')}</div>`+
-      `<div class="grid2">${fld('i_bol','Nº do boleto (nosso número)','text',it.boleto||'','inputmode="numeric"')}${fld('i_pg','Pago em (vazio se em aberto)','date',it.pago||'')}</div>`+fld('i_obs','Observação','text',it.obs||'');
-  }else if(kind==='caixa'){$('#fTitle').textContent=item?'Editar lançamento':'Nova entrada ou saída';
+      `<div class="grid2">${fld('i_bol','Nº do boleto (nosso número)','text',it.boleto||'','inputmode="numeric"')}${fld('i_pg','Pago em (vazio se em aberto)','date',it.pago||'')}</div>`+qCampos(qtdDe(it))+fld('i_obs','Observação','text',it.obs||'');
+  }else if(kind==='caixa'){$('#fTitle').textContent=item?'Editar lançamento':it.goma?'Venda de goma':'Nova entrada ou saída';
     const tipo=it.tipo||'saida';
     h=`<div class="grid2"><div class="f"><label for="i_tipo">Tipo</label><select id="i_tipo"><option value="saida" ${tipo==='saida'?'selected':''}>Saída</option><option value="entrada" ${tipo==='entrada'?'selected':''}>Entrada</option></select></div>${fld('i_dt','Data','date',it.data||today())}</div>`+
-      fld('i_desc','Descrição','text',it.descricao)+`<div class="f"><label for="i_forma">Como foi</label><select id="i_forma"><option value="conta" ${(it.forma||FDEF)==='conta'?'selected':''}>Pela conta (Pix, boleto, cartão)</option><option value="dinheiro" ${(it.forma||FDEF)==='dinheiro'?'selected':''}>Em dinheiro vivo</option></select></div>`+`<div class="grid2"><div id="catBox"></div>${fld('i_val','Valor (R$)','text',it.valor!=null?String(it.valor).replace('.',','):'','inputmode="decimal" placeholder="0,00"')}</div>`;
+      fld('i_desc',it.goma?'Quem comprou':'Descrição','text',it.descricao,'list="clis" autocomplete="off"')+`<datalist id="clis">${[...new Set(C.filter(c=>c.categoria==='Venda à vista').map(c=>c.descricao))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`+qCampos(qtdDe(it),true)+`<div class="f"><label for="i_forma">Como foi</label><select id="i_forma"><option value="conta" ${(it.forma||FDEF)==='conta'?'selected':''}>Pela conta (Pix, boleto, cartão)</option><option value="dinheiro" ${(it.forma||FDEF)==='dinheiro'?'selected':''}>Em dinheiro vivo</option></select></div>`+`<div class="grid2"><div id="catBox"></div>${fld('i_val','Valor (R$)','text',it.valor!=null?String(it.valor).replace('.',','):'','inputmode="decimal" placeholder="0,00"')}</div>`;
   }else if(kind==='func'){$('#fTitle').textContent=item?'Editar funcionário':'Novo funcionário';const sem=isSem(it);
     h=fld('i_nome','Nome','text',it.nome)
      +`<div class="grid2"><div class="f"><label for="i_freq">Forma de pagamento</label><select id="i_freq"><option value="quinzenal" ${sem?'':'selected'}>Quinzenal (dias 05 e 20)</option><option value="semanal" ${sem?'selected':''}>Semanal</option></select></div>${fld('i_adm','Início','date',it.inicio||it.admissao||today())}</div>`
@@ -688,10 +722,11 @@ function openForm(kind,item){
   if(kind==='func'&&item){const d=$('#delFu');let arm=false;d.onclick=async()=>{if(!arm){arm=true;d.textContent='Toque de novo para confirmar';return}try{await db.doc('funcionarios/'+item.id).delete();$('#panel').hidden=true}catch(x){alertErr(x)}}}
   if(kind==='pag'){const u=()=>{$('#liqNote').textContent='Valor pago: '+brl((parseVal($('#i_val').value)||0)+(parseVal($('#i_vt').value)||0)-(parseVal($('#i_desc2').value)||0))};u();['#i_val','#i_vt','#i_desc2'].forEach(q=>$(q).oninput=u)}
   if(kind==='vendas'){const t=()=>{$('#newLoja').hidden=$('#i_loja').value!=='__new'};t();$('#i_loja').onchange=t}
-  if(kind==='caixa'){const upd=()=>{const t=$('#i_tipo').value;$('#catBox').innerHTML=sel('i_cat','Categoria',t==='entrada'?CAT_IN:CAT_OUT,it.categoria)};upd();$('#i_tipo').onchange=upd}
+  if(kind==='caixa'){const upd=()=>{const t=$('#i_tipo').value;$('#catBox').innerHTML=sel('i_cat','Categoria',t==='entrada'?CAT_IN:CAT_OUT,it.categoria);vq()},vq=()=>{$('#qBox').hidden=!($('#i_tipo').value==='entrada'&&$('#i_cat').value==='Venda à vista')};upd();$('#i_tipo').onchange=upd;$('#catBox').onchange=vq;qLiga()}
   setTimeout(()=>$('#fBody input')?.focus(),30);
 }
-$('#addBtn').onclick=()=>openForm(tab==='plano'?'caixa':tab);
+$('#addBtn').onclick=()=>{if(tab==='gomas'){PREG={goma:1,tipo:'entrada',forma:'dinheiro',categoria:'Venda à vista'};return openForm('caixa')}openForm(tab==='plano'||tab==='posso'?'caixa':tab)};
+$('#list').addEventListener('click',e=>{const b=e.target.closest('button[data-goma]');if(!b)return;const x=(b.dataset.goma==='v'?V:C).find(x=>x.id===b.dataset.gid);if(x){openForm(b.dataset.goma==='v'?'vendas':'caixa',x);setTimeout(()=>$('#i_qg')?.focus(),60)}});
 $('#addPg').onclick=()=>openForm('pagar');
 $('#fCancel').onclick=()=>$('#panel').hidden=true;
 $('#panel').onclick=e=>{if(e.target.id==='panel')$('#panel').hidden=true};
@@ -726,10 +761,9 @@ $('#form').onsubmit=async e=>{
       lj={rede,loja:nome,cnpj,endereco:$('#i_lend').value.trim()};novaLoja=lj;
     }else lj=L.find(l=>l.cnpj===sv);
     if(!lj)return err('Escolha a loja.');
-    data={cliente:lj.rede,rede:lj.rede,loja:lj.loja,cnpj:lj.cnpj,nf:$('#i_nf').value.trim(),valor:val,emissao:$('#i_em').value,venc:$('#i_ve').value,boleto:$('#i_bol').value.trim(),pago:$('#i_pg').value||null,obs:$('#i_obs').value.trim()};
-    
+    data={cliente:lj.rede,rede:lj.rede,loja:lj.loja,cnpj:lj.cnpj,nf:$('#i_nf').value.trim(),valor:val,emissao:$('#i_em').value,venc:$('#i_ve').value,boleto:$('#i_bol').value.trim(),pago:$('#i_pg').value||null,obs:$('#i_obs').value.trim()};{const q=qLe();if(qTot(q))data.qtd=q}
   }else if(fKind==='caixa'){const d=$('#i_desc').value.trim();if(!d)return err('Informe a descrição.');
-    data={tipo:$('#i_tipo').value,data:$('#i_dt').value||today(),descricao:d,categoria:$('#i_cat').value,valor:val,forma:getForma()};
+    data={tipo:$('#i_tipo').value,data:$('#i_dt').value||today(),descricao:d,categoria:$('#i_cat').value,valor:val,forma:getForma()};{const q=qLe();if(!$('#qBox').hidden&&qTot(q))data.qtd=q}
   }else if(fKind==='func'){const n=$('#i_nome').value.trim();if(!n)return err('Informe o nome.');col='funcionarios';
     const w=$('#i_freq').value==='semanal',ini=$('#i_adm').value;
     data={nome:n,freq:w?'semanal':'quinzenal',admissao:ini,semVT:$('#i_semvt').checked,legenda:editing?.legenda||'',pagamentos:editing?.pagamentos||{},adiant:editing?.adiant||{}};
